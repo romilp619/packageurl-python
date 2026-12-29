@@ -32,6 +32,7 @@ import unittest
 import pytest
 
 from packageurl import PackageURL
+from packageurl import ValidationSeverity
 from packageurl import normalize
 from packageurl import normalize_name
 from packageurl import normalize_qualifiers
@@ -283,7 +284,7 @@ class NormalizePurlTest(unittest.TestCase):
         assert PackageURL.from_string(purl_string).to_string() == purl.to_string()
 
     def test_encoded_path_segments_are_discarded_without_normalization(self):
-        purl_string = "pkg:generic/%2Fa/%20/b@1#%2e%2e/%2Fc/..%2F..%2Fd"
+        purl_string = "pkg:generic/%2Fa/%20/b@1#%2e%2e/c/../d"
         purl = PackageURL.from_string(purl_string, normalize_purl=False)
         assert "a" == purl.namespace
         assert "c/d" == purl.subpath
@@ -454,3 +455,42 @@ def test_no_encoding_to_string():
         p.to_string(encode=False)
         == "pkg:nuget/an:odd:space/libiconv: character set conversion library@1.9?package-id=e11a609df352e292"
     )
+
+
+@pytest.mark.parametrize("encoded_slash", ["%2F", "%2f"])
+def test_subpath_decoded_slash_is_rejected(encoded_slash):
+    purl_string = f"pkg:pypi/foo#a{encoded_slash}b/c"
+    with pytest.raises(ValueError, match="slash"):
+        PackageURL.from_string(purl_string)
+
+    messages = PackageURL.validate_string(purl_string, strict=True)
+    assert messages
+    assert all(message.severity == ValidationSeverity.ERROR for message in messages)
+    assert any("slash" in message.message for message in messages)
+
+
+def test_subpath_whitespace_only_segment_is_preserved():
+    purl_string = "pkg:pypi/foo#a/%20/b"
+    purl = PackageURL.from_string(purl_string)
+    assert "a/ /b" == purl.subpath
+    assert purl_string == purl.to_string()
+    assert purl == PackageURL.from_string(purl.to_string())
+    assert [] == PackageURL.validate_string(purl_string, strict=True)
+
+
+def test_subpath_empty_and_dot_segments_are_discarded():
+    purl = PackageURL.from_string("pkg:pypi/foo#/a/./b/../c//")
+    assert "a/b/c" == purl.subpath
+    assert "pkg:pypi/foo#a/b/c" == purl.to_string()
+
+    encoded = PackageURL.from_string("pkg:pypi/foo#%2e/%2e%2e/src")
+    assert "src" == encoded.subpath
+
+
+def test_ordinary_subpath_round_trips():
+    purl_string = "pkg:golang/google.golang.org/genproto#googleapis/api/annotations"
+    purl = PackageURL.from_string(purl_string)
+    assert "googleapis/api/annotations" == purl.subpath
+    assert purl_string == purl.to_string()
+    assert purl == PackageURL.from_string(purl.to_string())
+    assert [] == PackageURL.validate_string(purl_string, strict=True)

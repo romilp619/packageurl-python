@@ -18,6 +18,10 @@ Changelog
   normalization, instead of failing later in ``to_string()``
   https://github.com/package-url/packageurl-python/issues/250
 
+- Reject a subpath whose decoded segment contains a slash, and keep whitespace-only
+  subpath segments
+  https://github.com/package-url/packageurl-python/issues/258
+
 0.17.6 (2025-11-24)
 -------------------
 

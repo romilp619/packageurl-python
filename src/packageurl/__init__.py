@@ -332,14 +332,23 @@ def normalize_subpath(subpath: AnyStr | None, encode: bool | None = True) -> str
         return None
 
     subpath_str = subpath if isinstance(subpath, str) else subpath.decode("utf-8")
-    if encode is False:
-        # Decode first: an encoded "." or ".." segment must be discarded too.
-        subpath_str = unquote(subpath_str)
-    segments = [s for s in subpath_str.split("/") if s.strip() and s not in (".", "..")]
-    if encode:
-        segments = [quote(s) for s in segments]
-    subpath_str = "/".join(segments)
-    return subpath_str or None
+    segments = []
+    for segment in subpath_str.split("/"):
+        if encode is False:
+            # Decode each segment: an encoded "." or ".." must be discarded, and a
+            # decoded slash must stay inside the segment so it can be reported.
+            segment = unquote(segment)
+        # Keep whitespace-only segments. Discard only empty, "." and "..".
+        if not segment or segment in (".", ".."):
+            continue
+        if "/" in segment:
+            raise ValueError(
+                f"Invalid purl subpath: decoded segment cannot contain a slash: {segment!r}."
+            )
+        if encode:
+            segment = quote(segment)
+        segments.append(segment)
+    return "/".join(segments) or None
 
 
 @overload
